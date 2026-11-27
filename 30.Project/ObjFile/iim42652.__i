@@ -1,0 +1,5 @@
+-c --cpu Cortex-M4.fp -D__MICROLIB -g -W -O0 --apcs=interwork --split_sections --asm --interleave --asm_dir ".\\ObjFile\\" -I..\20.MainTask -I..\21.UserDataConfig -I..\22.ConverState -I..\23.CanopenConfig\CanopenData -I..\23.CanopenConfig\CanopenDrive -I..\23.CanopenConfig\CanopenEds -I..\23.CanopenConfig\CanopenInit -I..\23.CanopenConfig\CANopenUpdate -I..\24.ModbusConfig -I..\25.ChargerCom -I..\26.DspCom -I..\27.STM32F4xx\STM32F4xx_StartUp -I..\27.STM32F4xx\STM32F4xx_StdPeriph_Driver\inc -I..\27.STM32F4xx\STM32F4xx_StdPeriph_Driver\src -I..\27.STM32F4xx\STM32F4xx_System -I..\21.UserDataConfig\Gyro 
+-I D:\software\Keil4\ARM\RV31\INC 
+-I D:\software\Keil4\ARM\CMSIS\Include 
+-I D:\software\Keil4\ARM\Inc\ST\STM32F4xx 
+-DSTM32F4XX -DUSE_STDPERIPH_DRIVER -DARM_MATH_CM4 -D__FPU_PRESENT="1" -D__CC_ARM -DHSE_VALUE="8000000" -DTEST_FOR_STARS="1" -o ".\ObjFile\iim42652.o" --list_dir ".\\ObjFile\\" --list --omf_browse ".\ObjFile\iim42652.crf" --depend ".\ObjFile\iim42652.d" "..\21.UserDataConfig\Gyro\iim42652.c"
