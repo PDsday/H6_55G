@@ -48,7 +48,7 @@ struct	INUART_COMMAND_BIT	bit;
 
 struct	STMSTATUS_BIT{
 u16 IO_IN0:1;				//STM硬件数字输入0
-u16 IO_IN1:1;				//STM硬件数字输入1
+u16 IO_IN1:1;				//Bit01：ARM呼叫DSP升级（DSP侧命名IO_CANopenUpdate）；绝对不允许置位，否则DSP进入Bootloader
 u16 IO_IN2:1;				//STM硬件数字输入2
 u16 IO_IN3:1;				//STM硬件数字输入3
 u16 IO_IN4:1;				//STM硬件数字输入4

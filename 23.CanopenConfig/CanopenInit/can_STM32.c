@@ -39,6 +39,55 @@ extern UNS32 pdoNum1Cnt;
 extern UNS32 pdoNum2Cnt;
 extern UNS32 pdoNum3Cnt;
 
+u16 CAN_IAP_FLAG[4];
+
+unsigned short Boot_Version = 0;
+//Boot版本固化在Flash中
+void Get_BootVersion()
+{
+	unsigned char i, temp[7] = 0;
+	for(i = 0;i<7;i++)
+	{
+		temp[i] = *(volatile const unsigned char*)(0x08004000+i);
+  }
+	if(	temp[0] == 'H' 
+		&& temp[1]== '6' 
+		&& temp[2] == '_' 
+		&& temp[3] == 'B' 
+		&& temp[4] == 'o' 
+		&& temp[5] == 'o'
+		&& temp[6] == 't' 
+		//&& temp[7] == ':' 
+		)
+	{
+		//ASCI转码
+		temp[0] = *(volatile const unsigned char*)(0x08004000+8);
+		temp[1] = *(volatile const unsigned char*)(0x08004000+9);
+		temp[2] = *(volatile const unsigned char*)(0x08004000+10);
+		
+		Boot_Version = (temp[0] - '0')*100 + (temp[1] - '0')*10 + (temp[2] - '0');
+		
+	}
+
+	else
+		Boot_Version = 0xFFFF;
+	
+	ReadPara(ARM_RESERVE_PARA_828) = Boot_Version;	//2026-10-09新增：ARM Boot版本上报（客户读ID828；=0xFFFF 表示未读到有效Boot版本串）
+}
+
+void CANopen_Jump_bootloader()
+{
+    CPU_CRITICAL_ENTER();          // 关总中断
+    EraseFlash_IAP(0x0800C000, 1); // 先擦除刷机标志位所在16K扇区
+    CAN_IAP_FLAG[0] = 0Xaa55;
+    CAN_IAP_FLAG[1] = 0Xaa55;
+    CAN_IAP_FLAG[2] = (((unsigned short)ModbusAddr) << 8 | 0x0077);
+    // 需要保持用户的DO状态?
+    // 硬件设计上只要不掉电，DO状态就能锁存，掉电重新上电后也要保存端口？
+    WriteHalfWordToFlash(0x0800C000, CAN_IAP_FLAG, 4); // 再写入刷机标志位
+    NVIC_SystemReset();
+}
+
 unsigned char canInit(unsigned int bitrate)
 {
 	CAN_InitTypeDef        CAN_InitStructure;

@@ -164,13 +164,13 @@ u16 IAP_fLAG[2] = {0Xaa55, 0Xaa55};
 * 输  出 : 无
 * 返  回 : 无
 *******************************************************************************/
-void Jump_bootloader()
-{
-    CPU_CRITICAL_ENTER();       												//关总中断
-	EraseFlash_IAP((u32)SJFlagADDR, ErrRecord_PAGE_NUM);						//先擦除刷机标志位所在16K扇区
-    WriteHalfWordToFlash(SJFlagADDR,IAP_fLAG,2); 								//再写入刷机标志位
-    NVIC_SystemReset(); 														//复位
-}
+// void Jump_bootloader()
+// {
+//     CPU_CRITICAL_ENTER();       												//关总中断
+// 	EraseFlash_IAP((u32)SJFlagADDR, ErrRecord_PAGE_NUM);						//先擦除刷机标志位所在16K扇区
+//     WriteHalfWordToFlash(SJFlagADDR,IAP_fLAG,2); 								//再写入刷机标志位
+//     NVIC_SystemReset(); 														//复位
+// }
 
 /*******************************************************************************
 * 函数名 : 串口1_DMA2_数据流7发送初始化函数
@@ -1824,7 +1824,8 @@ void ExUartFrameProcess(void)
 								{             
 									UpdataFlag =0;
 									IAP_Flag = 0;
-									Jump_bootloader(); 
+									//Jump_bootloader(); 
+									CANopen_Jump_bootloader();
 								}
 								else
 								{

@@ -11,6 +11,9 @@
 #define QUEUE_LEN (sizeof(ReadDspFrameQueue)/sizeof(u16))
 #define FILTER_NUM  1024
 
+extern  u16 SavePitchAngleCmd;
+extern u8 DspAppState;
+
 u16	ReadDspFrameQueue[] =
 {
 	DSP_HEARTBEAT_COUNT,
@@ -66,6 +69,9 @@ u16	PcFrameWaitFlag = 0;
 u8 DSPReturnPCFlag = 1; 			// DSP返回PC数据标志：0未返回数据，1已返回数据 初始值应为1
 //u8 InUartErrFlag = 0; 				// 与DSP通讯失败标志：1失败
 u8 InUartErrFlag = 2; 				// 与DSP通讯失败标志：1失败
+u8 DspBootVerReadEn = 1;			// 2026-10-09新增：1=需要读一次DSP Boot版本(ID386)，读取后清0
+u8 InUartErrFlagOld = 2;			// 2026-10-09新增：上一周期与DSP通讯失败标志（识别通讯恢复）
+u16 CrcPassFlag666Old = 0;			// 2026-10-09新增：上一周期打包校验标志（识别握手成功沿）
 u16	PcFrameCmd = 0, PcFrameData = 0;
 u16 Filter_V_Back = 0;        		// 平均值滤波后的反馈速度
 u16 Filter_I_Back = 0;        		// 平均值滤波后的反馈电流
@@ -535,6 +541,25 @@ void InUartDataProcess(void)			// 数据帧处理
         InUartTxOverFlag = 0;
         InUartTxOverTimer = 0;
     }
+		
+			/* 2026-09-22新增：DSP是否运行在APP
+	   与DSP通讯正常(无通讯失败标志)且ARM/DSP参数打包校验通过 → DSP在APP；
+	   DSP跳Bootloader期间不响应本串口协议，超时后 InUartErrFlag 置1，本标志随之清0。*/
+	DspAppState = ((InUartErrFlag != 1) && (CrcPassFlag == 666)) ? 1 : 0;
+	
+	/* 2026-10-09新增：DSP Boot版本（参数ID386）一次性读取，不进常规轮询队列（避免每轮占用数据帧）。
+	   触发时机：与DSP打包握手成功（上电/重连）、或与DSP通讯从失败恢复（DSP升级完成回到APP）；
+	   读回值由PC通道自动写入ARM的同ID参数386，客户读ID386即为DSP Boot版本。*/
+	if((InUartErrFlagOld == 1) && (InUartErrFlag != 1))	DspBootVerReadEn = 1;
+	if((CrcPassFlag666Old != 666) && (CrcPassFlag == 666))	DspBootVerReadEn = 1;
+	InUartErrFlagOld = InUartErrFlag;
+	CrcPassFlag666Old = CrcPassFlag;
+	
+	if(DspBootVerReadEn && (InUartErrFlag != 1) && (CrcPassFlag == 666) && (InUartAckFlag == 1) && (Arm_Dsp_CommErr_Step == 0))
+	{
+		DspBootVerReadEn = 0;
+		UpdateInUartTxFrame(RESERVE_PARA_386, 0);//一次性读DSP的386（DSP Boot版本）
+	}
 }
 
 void DspCommErrOverTimeClearHandle(void)

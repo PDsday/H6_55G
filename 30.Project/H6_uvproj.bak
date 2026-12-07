@@ -74,7 +74,7 @@
           </BeforeMake>
           <AfterMake>
             <RunUserProg1>1</RunUserProg1>
-            <RunUserProg2>0</RunUserProg2>
+            <RunUserProg2>1</RunUserProg2>
             <UserProg1Name>D:\software\Keil4\\ARM\ARMCC\bin\fromelf.exe  --bin -o  .\Bin\TestAPP.bin  ..\30.Project\ObjFile\H6.axf</UserProg1Name>
             <UserProg2Name>D:\software\Keil4\\StarsKeilMergeTool\StarsKeilMergeTool.exe -bin -stars -i .\Bin\TestAPP.bin  ..\..\..\H6_ARM_BOOT_RealTime\H6_ARM_BOOT_RealTime\BIN\CANopenBoot.bin -o ..\30.Project\Bin\Stars_ARM（CANopenBoot）.bin -s 0x08000000 -r 0x08010000 -y</UserProg2Name>
             <UserProg1Dos16Mode>0</UserProg1Dos16Mode>

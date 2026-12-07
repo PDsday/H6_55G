@@ -1,5 +1,7 @@
 #include "InterUart2.H"
 
+extern u8  ChargerAppState;
+
 #define	GPIO_IO_PWR_RDE 	  	GPIOE				// 引脚定义
 #define	GPIO_IO_PWR_RDE_PIN   	GPIO_Pin_15			// 引脚定义 
 #define	PWR_RDE_RX				(BitAction)1	    // 485通信方向控制: RX
@@ -487,6 +489,12 @@ void ComFaultDec (void)
     {
         InUart2ErrFlag = 1;
     }
+		
+			/* 2026-09-22新增：充电器是否运行在APP
+	   与充电器通讯正常，且已成功读到充电器控制单元版本 → 充电器在APP；
+	   充电器跳boot或掉线时本函数会把 InUart2ErrFlag 置1，本标志随之清0。
+	   注：加"已读到版本"是为了避免上电瞬间 InUart2ErrFlag 初值0造成误判为在APP。*/
+	ChargerAppState = ((InUart2ErrFlag == 0) && (Control_unit_Version_ReadFinish != 0)) ? 1 : 0;
 }
 
 void WriteChargPara(u16 ParaCMD, u16 ParaData)

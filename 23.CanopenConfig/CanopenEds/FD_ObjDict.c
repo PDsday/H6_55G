@@ -217,7 +217,7 @@ $$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
                      };
 
 /* index 0x1017 :   Producer Heartbeat Time. */
-                    UNS16 FD_ObjDict_obj1017 = 0x0;	/* 0 */
+                    UNS16 FD_ObjDict_obj1017 = 0x3e8;	/* 0 */
                     ODCallback_t FD_ObjDict_Index1017_callbacks[] = 
                      {
                        NULL,

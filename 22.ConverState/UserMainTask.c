@@ -60,6 +60,26 @@ s16 HMI_Pich_Control_Sped2 = 200;				// 区间控制：地址16，顺桨速度范围：0.00°/S
 s16 HMI_Pich_Control_Pset3 = 0;					// 位置控制：地址17，目标角度最大值 = 94.00°
 s16 HMI_Pich_Control_Sped3 = -200;				// 位置控制：地址18，目标速度范围：0.00°/S ~ 10°/S	
 
+volatile u16 SavePitchAngleCmd = 0;		//客户接口：1=请求保存桨叶角度（客户写，ARM只读）
+/* 21.UserDataConfig\ExternPrototype.h，紧接 574 行 ARM_DSP_COMMPARA0 之后 */
+#define	ARM_DSP_COMMPARA0_BIT_SAVE_PITCH	0x0008	//bit3 呼叫DSP保存桨叶角度
+#define	ARM_DSP_COMMPARA0_CLR_KEEP_BIT3		0xFFF8	//整体清零时保留bit3
+
+extern volatile u16 SavePitchAngleCmd;	//客户接口：1=请求保存桨叶角度（客户写，ARM只读）
+
+//2026-09-21 新增：客户请求保存桨叶角度的DSP结果判定用变量（仅本文件使用）
+ u16 SavePitchCmdOld      = 0;	//上一周期的客户请求标志，用于识别"0→1跳变"=新一轮请求开始（仅此时清上一轮结果）
+ u16 SavePitchDoneLatch   = 0;	//1=本次请求已收到DSP保存完成的结果（锁存，避免DSP_Status刷新间隙漏判）
+ u16 SavePitchErrLatch    = 0;	//1=本次请求失败（在超时时间内未收到DSP_Status.bit1保存完成反馈）
+static u16 SavePitchOverTimeCnt = 0;	//超时计数（UserMainTask调用周期2ms，3000次=6S）
+
+/* 2026-10-09新增：DSP是否运行在APP
+与DSP通讯正常(无通讯失败标志)且ARM/DSP参数打包校验通过 → DSP在APP；
+DSP跳Bootloader期间不响应本串口协议，超时后 InUartErrFlag 置1，本标志随之清0。*/
+
+u8 DspAppState = 0; // 2026-10-09新增：DSP是否运行在APP程序 1=在APP
+u8 ChargerAppState = 0; // 2026-10-09新增：充电器是否运行在APP程序 1=在APP 0=不在APP(Boot/通讯异常/未确认)
+
 extern u16 Func_0x06_Data[];
 extern u16 Func_0x10_Data[];
 extern u32 ChipUniqueID[];
@@ -454,6 +474,24 @@ void DoubleRAM_WriteData(void)
 		DoubleRAM.RXPDO2_2 = (u16)((u16)Rpdo2_Data[2] << 0) | ((u16)Rpdo2_Data[3] << 8);	//RPDO2_通道2
 		DoubleRAM.RXPDO2_3 = (u16)((u16)Rpdo2_Data[4] << 0) | ((u16)Rpdo2_Data[5] << 8);	//RPDO2_通道3
 		DoubleRAM.RXPDO2_4 = (u16)((u16)Rpdo2_Data[6] << 0) | ((u16)Rpdo2_Data[7] << 8);	//RPDO2_通道4
+		
+					//================ 2026-09-21 新增：客户标志呼叫DSP保存桨叶角度 ================
+			if (SavePitchAngleCmd != 0)											//客户请求保存桨叶角度
+			{
+				if ((SavePitchDoneLatch == 0) && (SavePitchErrLatch == 0))				//本轮呼叫尚无结果（未收到保存完成、也未超时）→ 保持bit3=1呼叫DSP
+				{
+					ReadPara(ARM_DSP_COMMPARA0) |= ARM_DSP_COMMPARA0_BIT_SAVE_PITCH;		//bit3=1，随轮询帧下传DSP（约900ms一轮）
+				}
+				else																	//本轮呼叫已完成（收到DSP保存完成 或 超时判失败）→ 清bit3，防止DSP反复保存桨叶角度
+				{
+					ReadPara(ARM_DSP_COMMPARA0) &= (u16)(~ARM_DSP_COMMPARA0_BIT_SAVE_PITCH);	//等价于 &= 0xFFF7
+				}
+			}
+			else																		//客户已清除标志，ARM同步清bit3
+			{
+				ReadPara(ARM_DSP_COMMPARA0) &= (u16)(~ARM_DSP_COMMPARA0_BIT_SAVE_PITCH);	//等价于 &= 0xFFF7
+			}
+			//=============================================================================
 
 		#ifndef TEST_FOR_STARS																//未定义星辰厂内测试版
 			Controlword_Out 	       = DoubleRAM.ArmControlWord;							//控制字
@@ -506,7 +544,7 @@ void DoubleRAM_WriteData(void)
 					}				
 					
 					Silicon_Controlled_Rectifier = 0;										//取消关闭半控命令					
-					ReadPara(ARM_DSP_COMMPARA0) = 0;										//取消泄放+开底座风机命令
+					ReadPara(ARM_DSP_COMMPARA0) &= ARM_DSP_COMMPARA0_CLR_KEEP_BIT3;							//取消泄放+开底座风机命令（2026-09-21修改：由 =0 改为 &=0xFFF8，只清bit0~bit2，保留bit3保存桨叶角度请求）
 					
 					if (((ReadPara(CHARG_SYS_ST_CODE) & 0x0100) == 0x0100) && ((ReadPara(SYS_ST_CODE) & 0x2000) == 0)	//半控桥已开启、且驱动器未处于泄放状态
 					&& (ReadPara(C_VOL) > (ReadPara(CHARG_V_SET) + 5)) && (ChargeRunEnable_Delay == 0))		
@@ -556,7 +594,7 @@ void DoubleRAM_WriteData(void)
 					ChargeRunEnable = 0;
 					ChargeRunEnable_Delay = 0;
 					DisCharge_Delay = 0;
-					ReadPara(ARM_DSP_COMMPARA0) = 0;
+					ReadPara(ARM_DSP_COMMPARA0) &= ARM_DSP_COMMPARA0_CLR_KEEP_BIT3;							//2026-09-21修改：由 =0 改为 &=0xFFF8，只清bit0~bit2，保留bit3保存桨叶角度请求
 					DisChargeFailFlag = 0;
 					CapTestState = 0;
 					CapTestFlag = 0;
@@ -655,7 +693,7 @@ void DoubleRAM_WriteData(void)
 					CapTestState = 1;
 					
 					Silicon_Controlled_Rectifier = 0;										//取消关闭半控命令					
-					ReadPara(ARM_DSP_COMMPARA0) = 0;										//取消泄放+开底座风机命令
+					ReadPara(ARM_DSP_COMMPARA0) &= ARM_DSP_COMMPARA0_CLR_KEEP_BIT3;							//取消泄放+开底座风机命令（2026-09-21修改：由 =0 改为 &=0xFFF8，只清bit0~bit2，保留bit3保存桨叶角度请求）
 					
 					if (((ReadPara(CHARG_SYS_ST_CODE) & 0x0100) == 0x0100) && ((ReadPara(SYS_ST_CODE) & 0x2000) == 0)//半控桥已开启、且驱动器未处于泄放状态
 					&& (ReadPara(C_VOL) > (ReadPara(CHARG_V_SET) + 5)))						
@@ -682,7 +720,7 @@ void DoubleRAM_WriteData(void)
 				{
 					Silicon_Controlled_Rectifier = 0;
 					ChargeRunEnable = 0;
-					ReadPara(ARM_DSP_COMMPARA0) = 0;
+					ReadPara(ARM_DSP_COMMPARA0) &= ARM_DSP_COMMPARA0_CLR_KEEP_BIT3;							//2026-09-21修改：由 =0 改为 &=0xFFF8，只清bit0~bit2，保留bit3保存桨叶角度请求
 					CapTestState = 0;
 					CapTestFlag = 0;
 				}
@@ -1635,8 +1673,73 @@ void UserMainTask(void)
 	DoubleRAM_InitData();
 	
 	if (((Init_flag2 == 0) && (CrcPassFlag == 0)) || (((DSP_Status >> 5) & 0x01) == 0))
-	{					
+	{	
+		#if TEST_FOR_STARS
+		RPDO_Recv_link_analysis();  ///是否CANopen升级判断)	
+		#endif	
 		return;
+	}
+	
+	//================ 2026-09-21 新增：客户标志"0→1跳变"=一轮新的保存请求 ================
+	//说明：客户标志为1期间，上一轮的判断结果保持不变（客户清掉自己的标志后仍能读到上一轮结果）；
+	//      只有客户重新发起（标志由0变为非0）时，才清掉上一轮的判断结果与超时计时。
+	if ((SavePitchCmdOld == 0) && (SavePitchAngleCmd != 0))
+	{
+			SavePitchDoneLatch   = 0;
+			SavePitchErrLatch    = 0;
+			SavePitchOverTimeCnt = 0;
+			ReadPara(DOUBLERAM_DATA_04) = 0;					//清上一轮上报结果（ID949）
+	}
+	SavePitchCmdOld = SavePitchAngleCmd;					//记录本周期客户标志，供下周期做0→1跳变判断
+	//====================================================================================
+
+	if((SavePitchAngleCmd != 0) && (ReadPara(ARM_DSP_COMMPARA0) & ARM_DSP_COMMPARA0_BIT_SAVE_PITCH) )
+	{
+			//================================================================================
+			//判断DSP_Status 获得桨叶角度保存的结果（2026-09-21新增）
+			//DSP_Status：ARM与DSP串口回帧中的扩展状态字节（InterUart.c 中 u8 DSP_Status；DSP_Status = InUartRxBuf[REV_EX_NO=13]），
+			//            每收到一帧DSP应答刷新一次（约30ms一帧）；通讯中断期间该值保持最后一次的旧值，
+			//            所以判结果前必须先确认与DSP通讯正常。
+			//DSP_Status 现有位：bit7=抱闸状态、bit6=底座风机状态、bit5=桨叶角度初始化完成、bit4=DSP心跳、bit3=DSP泄放状态；
+			//本功能新增使用（不新增宏，按与DSP侧约定直接给掩码值）：
+			//    bit1(0x02)=1 ：DSP反馈本次桨叶角度保存已完成（成功）；DSP侧只用这一个位表示保存结果
+			//    bit0/bit2   ：本功能不使用（DSP不反馈失败，是否失败由ARM侧在同一请求期间超时判定）
+			//结果去向：ID949(DOUBLERAM_DATA_04)：bit0=保存完成、bit1=保存失败或超时、bit8=DSP_Status.bit1原始值(诊断用)，
+			//          星辰上位机可直接监控该参数；结果保留到客户下一次"0→1跳变"发起新请求时才清零，
+			//          若客户需要在别的.c文件中读取结果，请把这4个static变量改为全局并在ExternPrototype.h中加extern声明。
+			//================================================================================
+			if ((InUartErrFlag != 1) && (CrcPassFlag == 666))		//与DSP通讯正常（无通讯失败标志，且ARM/DSP参数打包校验通过）→ DSP_Status有效
+			{
+				if (DSP_Status & 0x02)								//bit1=1：DSP已完成本次桨叶角度保存（唯一的保存结果位）
+				{
+					SavePitchDoneLatch = 1;						//锁存保存完成（DSP_Status约30ms刷新一次，避免只判瞬时值而漏掉结果）
+					SavePitchErrLatch  = 0;						//收到保存完成反馈，清除ARM侧的超时判失败
+				}
+			}
+
+			if ((SavePitchDoneLatch == 0) && (SavePitchErrLatch == 0))	//尚未得到结果时开始/继续计时
+			{
+				if (SavePitchOverTimeCnt < 3000)					//2ms*3000=6S：覆盖约900ms轮询+DSP保存耗时，留足余量
+				{
+					SavePitchOverTimeCnt++;
+				}
+				else
+				{
+					SavePitchErrLatch = 1;						//在ARM给出bit3期间累计超时仍收不到DSP_Status.bit1 → 判失败
+				}
+			}
+
+			//本轮呼叫已有结果（收到DSP保存完成 或 超时判失败）→ 立即清bit3，不再呼叫DSP保存；
+			//（清位后本判定块的外层条件不再成立，结果锁存保持不变，直到客户重新发起：标志0→1跳变）
+			if ((SavePitchDoneLatch) || (SavePitchErrLatch))
+			{
+				ReadPara(ARM_DSP_COMMPARA0) &= (u16)(~ARM_DSP_COMMPARA0_BIT_SAVE_PITCH);	//清bit3（等价 &= 0xFFF7）
+			}
+
+			//结果上报星辰上位机监控参数ID949
+			ReadPara(DOUBLERAM_DATA_04) = (u16)(((SavePitchDoneLatch)   ? 0x0001 : 0)		//bit0 保存完成
+			                                  | ((SavePitchErrLatch)    ? 0x0002 : 0)		//bit1 保存失败/超时
+			                                  | (((DSP_Status & 0x02)  ? 0x0100 : 0)));	//bit8 DSP_Status.bit1原始值（诊断）
 	}
 	
     UserWritePort();
@@ -1644,7 +1747,13 @@ void UserMainTask(void)
 	//MainDriveState_Control();														// 下发状态机控制命令
 	//Servo_State_Machine();														// CiA402状态机跳转
 	//DoubleRAM_ReadData();
-    DoubleRAM_WriteData();
+	
+	#if TEST_FOR_STARS
+    if(!RPDO_Recv_link_analysis())  ///是否CANopen升级判断)
+	#endif		
+    {
+        DoubleRAM_WriteData();  //非CANopen升级，执行变桨逻辑
+    }
 	ResetCharger();
     RunModePro();
 

@@ -85,6 +85,8 @@ typedef struct
     uint16_t    InternalTemp;             //    驱动器内部温度
 	uint16_t    DSP_ActMotorType;         //    驱动器底层实际电机类型
 	uint16_t    RcvRsv01;
+	uint16_t    DSPBootVersion;				//  DSP boot版本号
+	uint16_t    BL_Version;						//  ARM boot版本号
 	uint16_t    RcvRsv02;
 	uint16_t    RcvRsv03;
 	
@@ -99,6 +101,10 @@ typedef struct
     int16_t     HubTemp;                  //    轮毂温度
     int16_t     ControlBoardTemp;         //    控制板温度
     
+    int16_t     AI1Current;                
+    int16_t     AI2Current;                
+    int16_t     AI1Voltage;                
+    int16_t     AI2Voltage;                
 //CAN通讯参数
 
     uint16_t    TXPDO1_1;
