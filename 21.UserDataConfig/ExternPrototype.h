@@ -17,7 +17,7 @@
 #include "store_STM32.h"
 #include "FD_ObjDict.h"
 
-#define VERSION_STARS 261123		//兼容GD
+#define VERSION_STARS 261218		//兼容GD
 
 //#define TEST_FOR_STARS
 #define PARA_SECTOR_SELECT_16K			// 定义ARM自带FLASH用户参数和出厂参数扇区为16K,否则为原定义的128K

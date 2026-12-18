@@ -64,7 +64,7 @@ unsigned char _Version_Check_()
         {
         // 回复ARM的版本
         case 100:
-            TxPDO2->DATA4 = (21600);
+            TxPDO2->DATA4 = (21601);
             break;
 
         // 回复DSP版本
